@@ -19,9 +19,10 @@ principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
   if (any(!is.finite(m))) {
     stop("Moment scaling overflowed; rescale the problem.", call. = FALSE)
   }
-  checks <- localising_matrices(m)
-  spectra <- lapply(checks, function(z) eigen(z$matrix, symmetric = TRUE))
-  smallest <- min(vapply(spectra, function(z) min(z$values), numeric(1)))
+  check <- hausdorff_spectrum(m)
+  checks <- check$matrices
+  spectra <- check$spectra
+  smallest <- check$minimum
   if (smallest < -tol) {
     stop("Infeasible moments on the specified support (negative localising eigenvalue).",
       call. = FALSE
@@ -81,6 +82,13 @@ principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
     support = support, order = v, boundary = boundary,
     diagnostics = diagnostics
   )
+}
+
+hausdorff_spectrum <- function(m) {
+  matrices <- localising_matrices(m)
+  spectra <- lapply(matrices, function(z) eigen(z$matrix, symmetric = TRUE))
+  minimum <- min(vapply(spectra, function(z) min(z$values), numeric(1)))
+  list(matrices = matrices, spectra = spectra, minimum = minimum)
 }
 
 normalise_moments <- function(m, support) {
