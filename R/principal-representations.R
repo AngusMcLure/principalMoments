@@ -46,9 +46,9 @@ principal_representations <- function(moments, support = c(0, 1), tol = 1e-12,
       endpoints <- all(moments == moments[1])
       if (point || endpoints) {
         rule <- if (point) {
-          data.frame(nodes = moments[1], weights = 1)
+          data.frame(point_mass_rule(moments[1]))
         } else {
-          data.frame(nodes = c(0, 1), weights = c(1 - moments[1], moments[1]))
+          data.frame(endpoint_mixture_rule(moments[1]))
         }
         rule <- rule[rule$weights > 0, , drop = FALSE]
         rownames(rule) <- NULL

@@ -71,27 +71,11 @@ mp_gauss <- function(m, n, bits) {
 }
 
 mp_consecutive <- function(m, bits) {
-  d <- length(m) - 1L
-  if (d %% 2L) {
-    n <- (d + 1L) / 2L
-    lower <- mp_gauss(m, n, bits)
-    r <- n - 1L
-    t <- if (r) m[2:(2 * r + 1)] - m[3:(2 * r + 2)] else mp_zeros(0, bits)
-    upper <- mp_gauss(t, r, bits)
-    w <- upper$weights / (upper$nodes * (1 - upper$nodes))
-    right <- m[2] - sum(w * upper$nodes)
-    upper <- list(
-      nodes = c(mp_value(0, bits), upper$nodes, mp_value(1, bits)),
-      weights = c(1 - sum(w) - right, w, right)
-    )
-  } else {
-    n <- d / 2L
-    lower <- mp_gauss(m[2:(2 * n + 1)], n, bits)
-    w <- lower$weights / lower$nodes
-    lower <- list(nodes = c(mp_value(0, bits), lower$nodes), weights = c(1 - sum(w), w))
-    upper <- mp_gauss(m[1:(2 * n)] - m[2:(2 * n + 1)], n, bits)
-    w <- upper$weights / (1 - upper$nodes)
-    upper <- list(nodes = c(upper$nodes, mp_value(1, bits)), weights = c(w, 1 - sum(w)))
-  }
-  list(lower = lower, upper = upper)
+  gaussian <- function(m, n) mp_gauss(m, n, bits)
+  zero <- mp_value(0, bits)
+  one <- mp_value(1, bits)
+  list(
+    lower = consecutive_principal_rule(m, FALSE, gaussian, zero, one),
+    upper = consecutive_principal_rule(m, TRUE, gaussian, zero, one)
+  )
 }

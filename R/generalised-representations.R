@@ -31,7 +31,7 @@ generalised_principal_representations <- function(moments, orders, tol = 1e-9,
   if (!valid_maxit(maxit)) {
     stop("Invalid maxit.", call. = FALSE)
   }
-  arithmetic <- all(orders / orders[1] == seq_along(orders))
+  arithmetic <- consecutive_power_orders(orders)
   if (arithmetic) {
     result <- principal_representations(moments,
       tol = tol, precision = precision,

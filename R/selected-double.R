@@ -19,9 +19,9 @@ generalised_double <- function(moments, orders,
     16 * .Machine$double.eps * pmax(abs(moments), abs(predicted), 1e-300))
   if (all(moments == moments[1]) || is_point) {
     rule <- if (is_point) {
-      data.frame(nodes = point, weights = 1)
+      data.frame(point_mass_rule(point))
     } else {
-      data.frame(nodes = c(0, 1), weights = c(1 - moments[1], moments[1]))
+      data.frame(endpoint_mixture_rule(moments[1]))
     }
     # One constraint alone identifies a unique measure only at endpoints.
     if (d == 1L && moments[1] > 0 && moments[1] < 1) {
@@ -35,7 +35,7 @@ generalised_double <- function(moments, orders,
         support = c(0, 1), order = d, boundary = TRUE
       )
     }
-  } else if (all(orders / orders[1] == seq_len(d))) {
+  } else if (consecutive_power_orders(orders)) {
     result <- principal_representations(moments, tol = tol)
     result$lower$nodes <- result$lower$nodes^(1 / orders[1])
     result$upper$nodes <- result$upper$nodes^(1 / orders[1])
@@ -67,12 +67,9 @@ generalised_double <- function(moments, orders,
 
 selected_power_rule <- function(target, exponents, upper, tol, maxit) {
   d <- length(exponents) - 1L
-  r <- if (d %% 2L) (d + 1L) / 2L - as.integer(upper) else d / 2L
-  ends <- if (d %% 2L) {
-    if (upper) c(0, 1) else numeric()
-  } else {
-    if (upper) 1 else 0
-  }
+  pattern <- principal_support_pattern(d, upper)
+  r <- pattern$interior
+  ends <- pattern$endpoints
   n <- r + length(ends)
   # Parameters: all weights followed by the r unfixed nodes.
   unpack <- function(z) c(z[n + seq_len(r)], ends)

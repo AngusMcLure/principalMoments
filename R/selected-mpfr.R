@@ -63,13 +63,9 @@ mp_selected <- function(moments, orders, bits, maxit, warm = NULL, accuracy = 1e
   budget$remaining <- 4L * maxit
   for (side in c("lower", "upper")) {
     upper <- side == "upper"
-    r <- if (d %% 2L) (d + 1L) / 2L - as.integer(upper) else d / 2L
-    ends <- if (d %% 2L) {
-      if (upper) c(0, 1) else numeric()
-    } else {
-      as.numeric(upper)
-    }
-    ends <- mp_value(ends, bits)
+    pattern <- principal_support_pattern(d, upper)
+    r <- pattern$interior
+    ends <- mp_value(pattern$endpoints, bits)
     if (!is.null(warm)) {
       candidate <- warm[[side]]
       interior <- which(candidate$nodes > 0 & candidate$nodes < 1)

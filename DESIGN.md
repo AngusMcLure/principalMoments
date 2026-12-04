@@ -18,6 +18,10 @@ the existing backend-specific field layouts and diagnostics.
 `validation.R` centralises shared input predicates, moment residual checks,
 precision comparisons and the boundary-status guard for sharp bounds. The
 backends retain their own feasibility, clipping, rank and acceptance policies.
+`principal-rule-math.R` contains the shared support patterns, modified-measure
+quadrature and endpoint-weight recovery formulas, power-order reduction test,
+and simple boundary rule constructors. Gaussian solvers and boundary detection
+remain backend-specific, as do their validation and precision policies.
 
 ## Scope and API
 

@@ -60,32 +60,9 @@ principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
         call. = FALSE
       )
     }
-    if (v %% 2L == 1L) {
-      n <- (v + 1L) / 2L
-      g <- gaussian_rule(m, n)
-      lower <- checked_rule(g$nodes, g$weights, m, tol)
-      r <- n - 1L
-      if (r > 0L) {
-        t <- m[2:(2 * r + 1)] - m[3:(2 * r + 2)]
-        g <- gaussian_rule(t, r)
-        w <- g$weights / (g$nodes * (1 - g$nodes))
-        right <- m[2] - sum(w * g$nodes)
-        upper <- checked_rule(
-          c(0, g$nodes, 1),
-          c(1 - sum(w) - right, w, right), m, tol
-        )
-      } else {
-        upper <- checked_rule(c(0, 1), c(1 - m[2], m[2]), m, tol)
-      }
-    } else {
-      n <- v / 2L
-      g <- gaussian_rule(m[2:(2 * n + 1)], n)
-      w <- g$weights / g$nodes
-      lower <- checked_rule(c(0, g$nodes), c(1 - sum(w), w), m, tol)
-      g <- gaussian_rule(m[1:(2 * n)] - m[2:(2 * n + 1)], n)
-      w <- g$weights / (1 - g$nodes)
-      upper <- checked_rule(c(g$nodes, 1), c(w, 1 - sum(w)), m, tol)
-    }
+    validate <- function(rule) checked_rule(rule$nodes, rule$weights, m, tol)
+    lower <- validate(consecutive_principal_rule(m, FALSE, gaussian_rule))
+    upper <- validate(consecutive_principal_rule(m, TRUE, gaussian_rule))
   }
   residual <- function(rule) {
     double_moment_residual(rule$nodes, rule$weights, 0:v, m)

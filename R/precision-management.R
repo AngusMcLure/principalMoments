@@ -54,12 +54,12 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
         eps <- mp_value(2, bits)^(-bits + 12L)
         point <- length(m) > 1L && all(abs(predicted - m) <= eps * Rmpfr::pmax(abs(m), abs(predicted)))
         if (all(m == m[1]) && (length(m) > 1L || m[1] == 0 || m[1] == 1)) {
-          rule <- list(nodes = mp_value(c(0, 1), bits), weights = c(1 - m[1], m[1]))
+          rule <- endpoint_mixture_rule(m[1], mp_value(c(0, 1), bits))
           keep <- rule$weights > 0
           rule <- lapply(rule, function(x) x[keep])
           list(lower = rule, upper = rule)
         } else if (point) {
-          rule <- list(nodes = p, weights = mp_value(1, bits))
+          rule <- point_mass_rule(p, mp_value(1, bits))
           list(lower = rule, upper = rule)
         } else if (consecutive) {
           mp_consecutive(c(mp_value(1, bits), m), bits)
