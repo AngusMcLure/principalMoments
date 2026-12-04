@@ -1,0 +1,131 @@
+generalised_double <- function(moments, orders,
+                               tol = 1e-9, maxit = 300L) {
+  if (!finite_numeric_vector(moments) || !valid_power_orders(orders, moments)) {
+    stop("Supply finite moments and equally long, strictly increasing positive orders.",
+      call. = FALSE
+    )
+  }
+  if (!finite_numeric_vector(tol) || length(tol) != 1L || tol <= 0 || tol >= 1 ||
+    !valid_maxit(maxit)) {
+    stop("Invalid `tol` or `maxit`.", call. = FALSE)
+  }
+  if (any(moments < 0 | moments > 1) || any(diff(moments) > tol)) {
+    stop("Infeasible power moments on [0,1].", call. = FALSE)
+  }
+  d <- length(orders)
+  point <- moments[1]^(1 / orders[1])
+  predicted <- point^orders
+  is_point <- d >= 2L && all(abs(moments - predicted) <=
+    16 * .Machine$double.eps * pmax(abs(moments), abs(predicted), 1e-300))
+  if (all(moments == moments[1]) || is_point) {
+    rule <- if (is_point) {
+      data.frame(point_mass_rule(point))
+    } else {
+      data.frame(endpoint_mixture_rule(moments[1]))
+    }
+    # One constraint alone identifies a unique measure only at endpoints.
+    if (d == 1L && moments[1] > 0 && moments[1] < 1) {
+      result <- principal_representations(moments, tol = tol)
+      result$lower$nodes <- result$lower$nodes^(1 / orders[1])
+    } else {
+      rule <- rule[rule$weights > 0, , drop = FALSE]
+      rownames(rule) <- NULL
+      result <- new_principal_representations(
+        lower = rule, upper = rule, moments = moments,
+        support = c(0, 1), order = d, boundary = TRUE
+      )
+    }
+  } else if (consecutive_power_orders(orders)) {
+    result <- principal_representations(moments, tol = tol)
+    result$lower$nodes <- result$lower$nodes^(1 / orders[1])
+    result$upper$nodes <- result$upper$nodes^(1 / orders[1])
+  } else {
+    target <- c(1, moments)
+    exponents <- c(0, orders / orders[1])
+    # Work in Y=X^orders[1], avoiding fractional derivatives at zero.
+    lower <- selected_power_rule(target, exponents, FALSE, tol, maxit)
+    upper <- selected_power_rule(target, exponents, TRUE, tol, maxit)
+    lower$nodes <- lower$nodes^(1 / orders[1])
+    upper$nodes <- upper$nodes^(1 / orders[1])
+    result <- new_principal_representations(
+      lower = lower, upper = upper, moments = moments,
+      support = c(0, 1), order = d, boundary = FALSE
+    )
+  }
+  residual <- function(rule) {
+    double_moment_residual(rule$nodes, rule$weights, c(0, orders), c(1, moments))
+  }
+  errors <- c(lower = residual(result$lower), upper = residual(result$upper))
+  if (any(errors > tol)) stop("Power moment reproduction failed.", call. = FALSE)
+  result$orders <- orders
+  result$diagnostics$residuals <- errors
+  result$boundary <- isTRUE(all.equal(result$lower, result$upper,
+    tolerance = tol * 10
+  ))
+  as_generalised_representations(result)
+}
+
+selected_power_rule <- function(target, exponents, upper, tol, maxit) {
+  d <- length(exponents) - 1L
+  pattern <- principal_support_pattern(d, upper)
+  r <- pattern$interior
+  ends <- pattern$endpoints
+  n <- r + length(ends)
+  # Parameters: all weights followed by the r unfixed nodes.
+  unpack <- function(z) c(z[n + seq_len(r)], ends)
+  basis <- function(x) outer(exponents, x, function(k, y) y^k)
+  scale <- pmax(target, 1e-4)
+  for (power in c(1, 2, 0.5, 4, 0.25)) {
+    x <- (seq_len(r) / (r + 1))^power
+    z <- c(rep(1 / n, n), x)
+    for (iteration in seq_len(maxit)) {
+      x <- unpack(z)
+      f <- drop(basis(x) %*% z[seq_len(n)]) - target
+      if (max(abs(f)) <= tol * 0.05) break
+      deriv <- outer(exponents, x[seq_len(r)], function(k, y) {
+        ifelse(k == 0, 0, k * y^pmax(k - 1, 0))
+      })
+      jac <- cbind(basis(x), sweep(deriv, 2, z[seq_len(r)], `*`)) / scale
+      sv <- svd(jac)
+      # Levenberg damping with line search, retaining bounds on all parameters.
+      improved <- FALSE
+      for (damping in c(0, 1e-10, 1e-7, 1e-4, 0.01)) {
+        factors <- sv$d / (sv$d^2 + max(damping, 1e-28))
+        step <- -drop(sv$v %*% (factors * crossprod(sv$u, f / scale)))
+        for (alpha in 2^-(0:25)) {
+          trial <- pmax(0, pmin(1, z + alpha * step))
+          f_new <- drop(basis(unpack(trial)) %*% trial[seq_len(n)]) - target
+          if (sum((f_new / scale)^2) < sum((f / scale)^2)) {
+            z <- trial
+            improved <- TRUE
+            break
+          }
+        }
+        if (improved) break
+      }
+      if (!improved) break
+    }
+    x <- unpack(z)
+    w <- z[seq_len(n)]
+    # Retain genuine small masses; drop zero-weight nodes and merge duplicates.
+    idx <- order(x)
+    rule <- data.frame(nodes = x[idx], weights = w[idx])
+    rule <- rule[rule$weights > 0, , drop = FALSE]
+    rule <- stats::aggregate(weights ~ nodes, rule, sum)
+    rule <- rule[, c("nodes", "weights")]
+    rownames(rule) <- NULL
+    if (abs(sum(rule$weights) - 1) <= tol) {
+      rule$weights <- rule$weights / sum(rule$weights)
+      if (double_moment_residual(rule$nodes, rule$weights, exponents, target) <= tol) {
+        return(rule)
+      }
+    }
+  }
+  stop(
+    paste(
+      "Generalised quadrature did not converge at `tol`; moments may be",
+      "infeasible or ill-conditioned. Try rescaling orders or increasing maxit."
+    ),
+    call. = FALSE
+  )
+}
