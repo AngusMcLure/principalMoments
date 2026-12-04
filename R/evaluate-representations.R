@@ -97,3 +97,27 @@ functional_bounds <- function(representations, fun, ...,
   }
   stats::setNames(unname(values), c("minimum", "maximum"))
 }
+
+#' Sharp bounds for another power moment
+#'
+#' @param representations Output of [generalised_principal_representations()].
+#' @param exponent Finite positive target exponent.
+#' @return Named vector `minimum`, `maximum` for E(X^exponent).
+#' @details The orientation is (-1)^k where k is the number of supplied orders
+#'   greater than the target exponent. An already supplied order is identified.
+#'   In the mixed-pool theory X=1-P, so prevalence bounds are
+#'   `c(minimum = 1 - bounds[2], maximum = 1 - bounds[1])` at exponent one.
+#' @export
+power_moment_bounds <- function(representations, exponent) {
+  if (!inherits(representations, "generalised_principal_representations") ||
+    !is.numeric(exponent) || is.complex(exponent) || length(exponent) != 1L ||
+    !is.finite(exponent) || exponent <= 0) {
+    stop("Supply generalised representations and a positive finite exponent.", call. = FALSE)
+  }
+  if (identical(representations$diagnostics$status, "numerical_boundary")) {
+    stop("Unresolved boundary membership: cannot claim sharp bounds at input precision.", call. = FALSE)
+  }
+  values <- evaluate_representations(representations, function(x) x^exponent)
+  if (sum(representations$orders > exponent) %% 2L) values <- rev(values)
+  stats::setNames(unname(values), c("minimum", "maximum"))
+}

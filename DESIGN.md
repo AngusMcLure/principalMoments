@@ -1,5 +1,19 @@
 # Design and algorithm contract
 
+## Source layout
+
+The public constructors live in `principal-representations.R` and
+`generalised-representations.R`. All three public evaluation and bound
+functions live in `evaluate-representations.R`.
+
+The numerical backends are organised by moment system and precision:
+`consecutive-double.R`, `selected-double.R`, `consecutive-mpfr.R` and
+`selected-mpfr.R`. The selected-double solver supplies warm starts for
+the general selected-power precision path. `precision-management.R`
+coordinates adaptive precision, validation and refinement diagnostics;
+`mpfr-utils.R` contains shared multiprecision helpers, including the
+power basis and pivoted linear solver.
+
 ## Scope and API
 
 `principal_representations(moments, support = c(0, 1), tol = 1e-12)` accepts

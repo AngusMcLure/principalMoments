@@ -1,200 +1,82 @@
-principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
-  if (!is.numeric(moments) || is.complex(moments) || !is.null(dim(moments)) ||
-    length(moments) < 1L || any(!is.finite(moments))) {
-    stop("`moments` must be a non-empty finite numeric vector of m1, ..., mv.",
-      call. = FALSE
-    )
-  }
-  if (!is.numeric(support) || is.complex(support) || length(support) != 2L ||
-    any(!is.finite(support)) || support[1] >= support[2]) {
-    stop("`support` must contain two finite increasing endpoints.", call. = FALSE)
-  }
-  if (!is.numeric(tol) || is.complex(tol) || length(tol) != 1L || !is.finite(tol) ||
-    tol <= 0 || tol >= 1) {
-    stop("`tol` must be a finite number strictly between zero and one.",
-      call. = FALSE
-    )
-  }
-  v <- length(moments)
-  m <- normalise_moments(c(1, moments), support)
-  if (any(!is.finite(m))) {
-    stop("Moment scaling overflowed; rescale the problem.", call. = FALSE)
-  }
-  checks <- localising_matrices(m)
-  spectra <- lapply(checks, function(z) eigen(z$matrix, symmetric = TRUE))
-  smallest <- min(vapply(spectra, function(z) min(z$values), numeric(1)))
-  if (smallest < -tol) {
-    stop("Infeasible moments on the specified support (negative localising eigenvalue).",
-      call. = FALSE
-    )
-  }
-  ratios <- vapply(spectra, function(z) {
-    max(0, min(z$values)) / max(max(z$values), .Machine$double.eps)
-  }, numeric(1))
-  # Residual tolerance is not a rank threshold. Long/ill-conditioned raw
-  # sequences must be resolved with precise input, not collapsed to a point.
-  if (v > 10L && (smallest <= tol || min(ratios) < 1e-10)) {
-    stop("Unresolved moment rank: supply accurate decimal/MPFR moments and use the precision backend.",
-      call. = FALSE
-    )
-  }
-  boundary <- smallest <= tol
-  if (boundary) {
-    j <- which(vapply(spectra, function(z) min(z$values), numeric(1)) <= tol)[1]
-    z <- spectra[[j]]
-    polynomial <- z$vectors[, which.min(z$values)]
-    # A null localising polynomial vanishes wherever its multiplier is positive.
-    nodes <- c(real_roots(polynomial, tol), checks[[j]]$endpoints)
-    nodes <- sort(nodes[nodes >= -tol & nodes <= 1 + tol])
-    nodes <- pmax(0, pmin(1, nodes))
-    nodes <- nodes[c(TRUE, diff(nodes) > sqrt(.Machine$double.eps))]
-    if (!length(nodes)) numerical_failure()
-    design <- outer(0:v, nodes, function(k, x) x^k)
-    weights <- tryCatch(qr.solve(design, m, tol = tol),
-      error = function(e) numerical_failure()
-    )
-    weights[abs(weights) <= tol] <- 0
-    lower <- upper <- checked_rule(nodes, weights, m, tol)
-  } else {
-    if (min(ratios) < 1e-9) {
-      warning("Raw moment matrices are poorly conditioned; inspect residuals and sensitivity to `tol`.",
-        call. = FALSE
-      )
-    }
-    if (v %% 2L == 1L) {
-      n <- (v + 1L) / 2L
-      g <- gaussian_rule(m, n)
-      lower <- checked_rule(g$nodes, g$weights, m, tol)
-      r <- n - 1L
-      if (r > 0L) {
-        t <- m[2:(2 * r + 1)] - m[3:(2 * r + 2)]
-        g <- gaussian_rule(t, r)
-        w <- g$weights / (g$nodes * (1 - g$nodes))
-        right <- m[2] - sum(w * g$nodes)
-        upper <- checked_rule(
-          c(0, g$nodes, 1),
-          c(1 - sum(w) - right, w, right), m, tol
-        )
-      } else {
-        upper <- checked_rule(c(0, 1), c(1 - m[2], m[2]), m, tol)
+#' Principal representations from consecutive moments
+#'
+#' @param moments E(X), ..., E(X^v), excluding m0=1. Accepts numeric vectors,
+#'   decimal strings, or an Rmpfr vector. Strings and MPFR values preserve input
+#'   precision; converting rounded doubles cannot recover lost information.
+#' @param support Finite increasing support endpoints. Precision input currently
+#'   requires `[0,1]`; numerical support transformation is available for doubles.
+#' @param tol Absolute moment reproduction tolerance, separate from rank tests.
+#' @param precision Working precision in bits; NULL selects the double backend
+#'   for numeric inputs and the MPFR backend otherwise. Set explicitly to request
+#'   MPFR arithmetic for numeric input. Precision refinement is automatic.
+#' @param accuracy Required absolute stability of nodes and weights on refinement.
+#' @param max_precision Maximum working precision in bits.
+#' @return A `principal_representations` object with lower/upper node-weight data
+#'   frames, metadata and diagnostics. MPFR output is retained in
+#'   `high_precision` for evaluation; data frames are rounded display values.
+#' @details Small raw eigenvalues do not establish exact boundary membership.
+#'   Ambiguous long double-input sequences fail explicitly. The MPFR backend
+#'   constructs orthogonal-polynomial recurrences and refines Gaussian nodes
+#'   and Christoffel weights at increasing precision. Returned numerical results
+#'   are precision-checked, not interval-arithmetic certificates. Diagnostics
+#'   distinguish input precision and working precision. Arbitrary unrecognised
+#'   singular boundary sequences may be reported as unresolved.
+#' @importFrom Rmpfr mpfr
+#' @export
+#' @examples
+#' reps <- principal_representations(1 / (2:4))
+#' reps$lower
+#' # Preserve precision from the start:
+#' m <- 1 / Rmpfr::mpfr(2:7, 256)
+#' reps <- principal_representations(m)
+principal_representations <- function(moments, support = c(0, 1), tol = 1e-12,
+                                      precision = NULL, accuracy = 1e-8,
+                                      max_precision = 1024L) {
+  validate_precision_controls(tol, precision, accuracy, max_precision)
+  precise <- is.character(moments) || is_mp(moments) || !is.null(precision)
+  if (!precise) {
+    # Long exact endpoint mixtures and explicitly generated point sequences
+    # need no numerical-rank decision. Keep these paths before the rank guard.
+    unit <- is.numeric(support) && !is.complex(support) && length(support) == 2L &&
+      all(is.finite(support)) && all(support == c(0, 1))
+    valid <- is.numeric(moments) && !is.complex(moments) && is.null(dim(moments)) &&
+      length(moments) > 10L && all(is.finite(moments)) && all(moments >= 0 & moments <= 1)
+    if (unit && valid) {
+      point <- all(moments == moments[1]^seq_along(moments))
+      endpoints <- all(moments == moments[1])
+      if (point || endpoints) {
+        rule <- if (point) {
+          data.frame(nodes = moments[1], weights = 1)
+        } else {
+          data.frame(nodes = c(0, 1), weights = c(1 - moments[1], moments[1]))
+        }
+        rule <- rule[rule$weights > 0, , drop = FALSE]
+        rownames(rule) <- NULL
+        return(structure(list(
+          lower = rule, upper = rule, moments = moments, support = support,
+          order = length(moments), boundary = TRUE, diagnostics = list(
+            status = "boundary_at_input_precision", residuals = c(lower = 0, upper = 0),
+            input_precision = 53L, working_precision = 53L
+          )
+        ), class = "principal_representations"))
       }
-    } else {
-      n <- v / 2L
-      g <- gaussian_rule(m[2:(2 * n + 1)], n)
-      w <- g$weights / g$nodes
-      lower <- checked_rule(c(0, g$nodes), c(1 - sum(w), w), m, tol)
-      g <- gaussian_rule(m[1:(2 * n)] - m[2:(2 * n + 1)], n)
-      w <- g$weights / (1 - g$nodes)
-      upper <- checked_rule(c(g$nodes, 1), c(w, 1 - sum(w)), m, tol)
     }
+    result <- principal_double(moments, support, tol)
+    simple <- all(moments == moments[1]) ||
+      all(abs(moments - moments[1]^seq_along(moments)) <=
+        16 * .Machine$double.eps * pmax(abs(moments), 1e-300))
+    result$diagnostics$status <- if (!result$boundary) "checked_double" else if (simple) "boundary_at_input_precision" else "numerical_boundary"
+    result$diagnostics$input_precision <- 53L
+    result$diagnostics$working_precision <- 53L
+    return(result)
   }
-  residual <- function(rule) {
-    max(abs(drop(outer(0:v, rule$nodes, function(k, x) x^k) %*%
-      rule$weights) - m))
-  }
-  diagnostics <- list(
-    residuals = c(lower = residual(lower), upper = residual(upper)),
-    min_eigenvalue = smallest, min_eigenvalue_ratio = min(ratios)
-  )
-  for (name in c("lower", "upper")) {
-    rule <- get(name)
-    rule$nodes <- support[1] + diff(support) * rule$nodes
-    assign(name, rule)
-  }
-  structure(list(
-    lower = lower, upper = upper, moments = moments,
-    support = support, order = v, boundary = boundary,
-    diagnostics = diagnostics
-  ), class = "principal_representations")
-}
-
-normalise_moments <- function(m, support) {
-  a <- support[1]
-  width <- diff(support)
-  vapply(0:(length(m) - 1L), function(k) {
-    i <- 0:k
-    sum(choose(k, i) * (-a)^(k - i) * m[i + 1L]) / width^k
-  }, numeric(1))
-}
-
-moment_matrix <- function(m, n, shift = 0L) {
-  outer(0:(n - 1L), 0:(n - 1L), function(i, j) m[i + j + shift + 1L])
-}
-
-localising_matrices <- function(m) {
-  v <- length(m) - 1L
-  if (v %% 2L == 0L) {
-    n <- v / 2L
-    list(
-      list(matrix = moment_matrix(m, n + 1L), endpoints = numeric()),
-      list(
-        matrix = moment_matrix(m, n, 1L) - moment_matrix(m, n, 2L),
-        endpoints = c(0, 1)
-      )
-    )
-  } else {
-    n <- (v + 1L) / 2L
-    list(
-      list(matrix = moment_matrix(m, n, 1L), endpoints = 0),
-      list(
-        matrix = moment_matrix(m, n) - moment_matrix(m, n, 1L),
-        endpoints = 1
-      )
+  if (!identical(as.numeric(support), c(0, 1))) {
+    stop("Precision input currently requires support [0,1]; rescale moments before rounding.",
+      call. = FALSE
     )
   }
-}
-
-# Golub-Welsch in a Cholesky-orthonormalised monomial basis.
-# This avoids polynomial roots and Vandermonde solves for interior sequences.
-gaussian_rule <- function(m, n) {
-  # Avoid an unnecessary Cholesky/eigen round trip for a one-node rule.
-  # A one-ulp node error near one is amplified by endpoint-singular integrands.
-  if (n == 1L) {
-    return(list(nodes = m[2] / m[1], weights = m[1]))
-  }
-  h <- moment_matrix(m, n)
-  h1 <- moment_matrix(m, n, 1L)
-  inverse <- tryCatch(backsolve(chol(h), diag(n)),
-    error = function(e) numerical_failure()
+  precision_representations(moments, seq_along(moments), tol, precision, accuracy,
+    max_precision,
+    consecutive = TRUE
   )
-  jacobi <- crossprod(inverse, h1 %*% inverse)
-  eig <- eigen((jacobi + t(jacobi)) / 2, symmetric = TRUE)
-  ord <- order(eig$values)
-  list(nodes = eig$values[ord], weights = m[1] * eig$vectors[1, ord]^2)
-}
-
-real_roots <- function(coefficients, tol) {
-  while (length(coefficients) > 1L && abs(tail(coefficients, 1)) < tol) {
-    coefficients <- head(coefficients, -1L)
-  }
-  if (length(coefficients) == 1L) {
-    return(numeric())
-  }
-  roots <- polyroot(coefficients)
-  Re(roots[abs(Im(roots)) < sqrt(tol)])
-}
-
-checked_rule <- function(nodes, weights, m, tol) {
-  if (any(!is.finite(c(nodes, weights))) || any(nodes < -tol) ||
-    any(nodes > 1 + tol) || any(weights < -tol)) {
-    numerical_failure()
-  }
-  nodes <- pmax(0, pmin(1, nodes))
-  weights <- pmax(0, weights)
-  weights <- weights / sum(weights)
-  residual <- max(abs(drop(outer(
-    0:(length(m) - 1L), nodes,
-    function(k, x) x^k
-  ) %*% weights) - m))
-  if (!is.finite(residual) || residual > tol) numerical_failure()
-  keep <- weights > 0
-  data.frame(nodes = nodes[keep], weights = weights[keep])
-}
-
-numerical_failure <- function() {
-  stop(paste(
-    "Moment inversion could not reproduce all constraints at `tol`.",
-    "The sequence may be infeasible or numerically ill-conditioned;",
-    "rescale, reduce order, or assess tolerance sensitivity."
-  ), call. = FALSE)
 }
