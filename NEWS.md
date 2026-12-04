@@ -1,3 +1,9 @@
+# Development version
+
+* Add `check_moment_feasibility()` for consecutive or equally scaled power
+  moments on the unit interval, with separate feasible, infeasible and
+  numerically unresolved outcomes.
+
 # principalMoments 0.3.0
 
 * Add decimal-string and MPFR inputs, adaptive working-precision refinement,
