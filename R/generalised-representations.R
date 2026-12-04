@@ -88,6 +88,5 @@ generalised_principal_representations <- function(moments, orders, tol = 1e-9,
       maxit = maxit
     )
   }
-  class(result) <- c("generalised_principal_representations", "principal_representations")
-  result
+  as_generalised_representations(result)
 }

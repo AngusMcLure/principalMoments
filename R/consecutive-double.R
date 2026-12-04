@@ -101,11 +101,11 @@ principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
     rule$nodes <- support[1] + diff(support) * rule$nodes
     assign(name, rule)
   }
-  structure(list(
+  new_principal_representations(
     lower = lower, upper = upper, moments = moments,
     support = support, order = v, boundary = boundary,
     diagnostics = diagnostics
-  ), class = "principal_representations")
+  )
 }
 
 normalise_moments <- function(m, support) {

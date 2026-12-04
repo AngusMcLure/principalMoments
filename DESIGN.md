@@ -12,7 +12,9 @@ The numerical backends are organised by moment system and precision:
 the general selected-power precision path. `precision-management.R`
 coordinates adaptive precision, validation and refinement diagnostics;
 `mpfr-utils.R` contains shared multiprecision helpers, including the
-power basis and pivoted linear solver.
+power basis and pivoted linear solver. `representation-object.R` centralises
+result construction, display conversion and class assignment while retaining
+the existing backend-specific field layouts and diagnostics.
 
 ## Scope and API
 

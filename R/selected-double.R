@@ -35,7 +35,7 @@ generalised_double <- function(moments, orders,
     } else {
       rule <- rule[rule$weights > 0, , drop = FALSE]
       rownames(rule) <- NULL
-      result <- list(
+      result <- new_principal_representations(
         lower = rule, upper = rule, moments = moments,
         support = c(0, 1), order = d, boundary = TRUE
       )
@@ -52,7 +52,7 @@ generalised_double <- function(moments, orders,
     upper <- selected_power_rule(target, exponents, TRUE, tol, maxit)
     lower$nodes <- lower$nodes^(1 / orders[1])
     upper$nodes <- upper$nodes^(1 / orders[1])
-    result <- list(
+    result <- new_principal_representations(
       lower = lower, upper = upper, moments = moments,
       support = c(0, 1), order = d, boundary = FALSE
     )
@@ -71,8 +71,7 @@ generalised_double <- function(moments, orders,
   result$boundary <- isTRUE(all.equal(result$lower, result$upper,
     tolerance = tol * 10
   ))
-  class(result) <- c("generalised_principal_representations", "principal_representations")
-  result
+  as_generalised_representations(result)
 }
 
 selected_power_rule <- function(target, exponents, upper, tol, maxit) {

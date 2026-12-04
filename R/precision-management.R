@@ -105,19 +105,13 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
           mp_num(max(abs(a$nodes - b$nodes), abs(a$weights - b$weights)))
         }, numeric(1))
         if (max(changes) < accuracy / 10) {
-          result <- list(
+          result <- new_principal_representations(
             moments = moments, orders = orders, support = c(0, 1), order = length(orders),
             high_precision = candidate, precision_reference = previous,
             boundary = length(candidate$lower$nodes) == length(candidate$upper$nodes) &&
               all(candidate$lower$nodes == candidate$upper$nodes) &&
               all(candidate$lower$weights == candidate$upper$weights)
           )
-          for (side in c("lower", "upper")) {
-            result[[side]] <- data.frame(
-              nodes = mp_num(candidate[[side]]$nodes),
-              weights = mp_num(candidate[[side]]$weights)
-            )
-          }
           sensitivity <- if (numeric_input) mp_sensitivity(candidate, orders, m, bits) else NA_real_
           if (numeric_input && sensitivity > accuracy) {
             stop("Unresolved input precision: rounded double moments cannot support the requested node/weight accuracy. Supply accurate decimal strings or MPFR moments.",
@@ -132,7 +126,6 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
             refinement_change = changes, accuracy = accuracy,
             input_interpretation = "Supplied values are constraints; input uncertainty is not a certified enclosure."
           )
-          class(result) <- "principal_representations"
           return(result)
         }
       }

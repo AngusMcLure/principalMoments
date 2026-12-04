@@ -52,13 +52,13 @@ principal_representations <- function(moments, support = c(0, 1), tol = 1e-12,
         }
         rule <- rule[rule$weights > 0, , drop = FALSE]
         rownames(rule) <- NULL
-        return(structure(list(
+        return(new_principal_representations(
           lower = rule, upper = rule, moments = moments, support = support,
           order = length(moments), boundary = TRUE, diagnostics = list(
             status = "boundary_at_input_precision", residuals = c(lower = 0, upper = 0),
             input_precision = 53L, working_precision = 53L
           )
-        ), class = "principal_representations"))
+        ))
       }
     }
     result <- principal_double(moments, support, tol)
