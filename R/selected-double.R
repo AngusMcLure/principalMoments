@@ -1,17 +1,12 @@
 generalised_double <- function(moments, orders,
                                tol = 1e-9, maxit = 300L) {
-  valid <- function(x) {
-    is.numeric(x) && !is.complex(x) &&
-      is.null(dim(x)) && length(x) > 0L && all(is.finite(x))
-  }
-  if (!valid(moments) || !valid(orders) || length(moments) != length(orders) ||
-    any(orders <= 0) || any(diff(orders) <= 0)) {
+  if (!finite_numeric_vector(moments) || !valid_power_orders(orders, moments)) {
     stop("Supply finite moments and equally long, strictly increasing positive orders.",
       call. = FALSE
     )
   }
-  if (!valid(tol) || length(tol) != 1L || tol <= 0 || tol >= 1 ||
-    !valid(maxit) || length(maxit) != 1L || maxit < 1 || maxit != floor(maxit)) {
+  if (!finite_numeric_vector(tol) || length(tol) != 1L || tol <= 0 || tol >= 1 ||
+    !valid_maxit(maxit)) {
     stop("Invalid `tol` or `maxit`.", call. = FALSE)
   }
   if (any(moments < 0 | moments > 1) || any(diff(moments) > tol)) {
@@ -58,11 +53,7 @@ generalised_double <- function(moments, orders,
     )
   }
   residual <- function(rule) {
-    max(abs(drop(outer(
-      c(0, orders), rule$nodes,
-      function(k, x) x^k
-    ) %*%
-      rule$weights) - c(1, moments)))
+    double_moment_residual(rule$nodes, rule$weights, c(0, orders), c(1, moments))
   }
   errors <- c(lower = residual(result$lower), upper = residual(result$upper))
   if (any(errors > tol)) stop("Power moment reproduction failed.", call. = FALSE)
@@ -128,7 +119,7 @@ selected_power_rule <- function(target, exponents, upper, tol, maxit) {
     rownames(rule) <- NULL
     if (abs(sum(rule$weights) - 1) <= tol) {
       rule$weights <- rule$weights / sum(rule$weights)
-      if (max(abs(drop(basis(rule$nodes) %*% rule$weights) - target)) <= tol) {
+      if (double_moment_residual(rule$nodes, rule$weights, exponents, target) <= tol) {
         return(rule)
       }
     }

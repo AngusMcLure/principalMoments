@@ -15,6 +15,9 @@ coordinates adaptive precision, validation and refinement diagnostics;
 power basis and pivoted linear solver. `representation-object.R` centralises
 result construction, display conversion and class assignment while retaining
 the existing backend-specific field layouts and diagnostics.
+`validation.R` centralises shared input predicates, moment residual checks,
+precision comparisons and the boundary-status guard for sharp bounds. The
+backends retain their own feasibility, clipping, rank and acceptance policies.
 
 ## Scope and API
 

@@ -25,15 +25,10 @@ generalised_principal_representations <- function(moments, orders, tol = 1e-9,
                                                   accuracy = 1e-8,
                                                   max_precision = 1024L) {
   validate_precision_controls(tol, precision, accuracy, max_precision)
-  valid <- function(x) {
-    is.numeric(x) && !is.complex(x) && is.null(dim(x)) &&
-      length(x) > 0 && all(is.finite(x))
-  }
-  if (!valid(orders) || any(orders <= 0) || any(diff(orders) <= 0) ||
-    length(moments) != length(orders)) {
+  if (!valid_power_orders(orders, moments)) {
     stop("Supply finite moments and equally long, strictly increasing positive orders.", call. = FALSE)
   }
-  if (!valid(maxit) || length(maxit) != 1L || maxit < 1 || maxit != floor(maxit)) {
+  if (!valid_maxit(maxit)) {
     stop("Invalid maxit.", call. = FALSE)
   }
   arithmetic <- all(orders / orders[1] == seq_along(orders))
@@ -48,8 +43,7 @@ generalised_principal_representations <- function(moments, orders, tol = 1e-9,
         rule
       })
       loss <- vapply(transformed, function(rule) {
-        max(abs(drop(outer(orders, rule$nodes, function(k, x) x^k) %*%
-          rule$weights) - moments))
+        double_moment_residual(rule$nodes, rule$weights, orders, moments)
       }, numeric(1))
       if (any(loss > tol)) {
         return(generalised_principal_representations(moments, orders, tol,
@@ -75,7 +69,7 @@ generalised_principal_representations <- function(moments, orders, tol = 1e-9,
       changes <- vapply(c("lower", "upper"), function(side) {
         a <- result$high_precision[[side]]
         b <- result$precision_reference[[side]]
-        mp_num(max(abs(a$nodes - b$nodes), abs(a$weights - b$weights)))
+        rule_refinement_change(a, b)
       }, numeric(1))
       if (max(changes) > accuracy / 10) {
         stop("Unresolved power transformation: increase precision.", call. = FALSE)

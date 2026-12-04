@@ -6,18 +6,7 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
     is.complex(moments) || !is.null(dim(moments)) || !length(moments)) {
     stop("Supply a non-empty vector of finite moments.", call. = FALSE)
   }
-  for (x in list(tol, accuracy, max_precision)) {
-    if (!is.numeric(x) || is.complex(x) || length(x) != 1L || !is.finite(x) || x <= 0) {
-      stop("Invalid tol, accuracy or max_precision.", call. = FALSE)
-    }
-  }
-  if (tol >= 1 || accuracy >= 1 || max_precision < 128 || max_precision != floor(max_precision)) {
-    stop("Invalid tol, accuracy or max_precision.", call. = FALSE)
-  }
-  if (!is.null(precision) && (!is.numeric(precision) || length(precision) != 1L ||
-    !is.finite(precision) || precision < 80 || precision != floor(precision) || precision > max_precision)) {
-    stop("Invalid precision.", call. = FALSE)
-  }
+  validate_precision_controls(tol, precision, accuracy, max_precision)
   input_bits <- if (is_mp(moments)) min(Rmpfr::getPrec(moments)) else if (numeric_input) 53L else NA_integer_
   supplied_bits <- if (is_mp(moments)) {
     input_bits
@@ -84,17 +73,9 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
       }
     )
     if (!is.null(candidate)) {
-      relative_residuals <- numeric()
-      residuals <- vapply(candidate, function(rule) {
-        f <- methods::as(mp_basis(mp_value(c(0, orders), bits), rule$nodes) %*% rule$weights, "mpfr") - c(mp_value(1, bits), m)
-        if (any(rule$weights < 0) || any(rule$nodes < 0 | rule$nodes > 1)) {
-          return(Inf)
-        }
-        target_scale <- abs(c(mp_value(1, bits), m))
-        target_scale[target_scale == 0] <- 1
-        relative_residuals <<- c(relative_residuals, mp_num(max(abs(f) / target_scale)))
-        mp_num(max(abs(f)))
-      }, numeric(1))
+      checks <- mp_rule_residuals(candidate, orders, m, bits)
+      residuals <- checks$residuals
+      relative_residuals <- checks$relative_residuals
       if (max(residuals) <= tol && max(relative_residuals) < accuracy / 100 && !is.null(previous)) {
         changes <- vapply(c("lower", "upper"), function(side) {
           a <- previous[[side]]
@@ -102,7 +83,7 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
           if (length(a$nodes) != length(b$nodes)) {
             return(Inf)
           }
-          mp_num(max(abs(a$nodes - b$nodes), abs(a$weights - b$weights)))
+          rule_refinement_change(a, b)
         }, numeric(1))
         if (max(changes) < accuracy / 10) {
           result <- new_principal_representations(
@@ -141,22 +122,6 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
   ), call. = FALSE)
 }
 
-
-validate_precision_controls <- function(tol, precision, accuracy, max_precision) {
-  for (x in list(tol, accuracy, max_precision)) {
-    if (!is.numeric(x) || is.complex(x) || length(x) != 1L || !is.finite(x) || x <= 0) {
-      stop("Invalid tol, accuracy or max_precision.", call. = FALSE)
-    }
-  }
-  if (tol >= 1 || accuracy >= 1 || max_precision < 128 || max_precision != floor(max_precision)) {
-    stop("Invalid tol, accuracy or max_precision.", call. = FALSE)
-  }
-  if (!is.null(precision) && (!is.numeric(precision) || is.complex(precision) ||
-    length(precision) != 1L || !is.finite(precision) || precision < 80 ||
-    precision != floor(precision) || precision > max_precision)) {
-    stop("Invalid precision.", call. = FALSE)
-  }
-}
 
 # First-order sensitivity to one-ulp relative uncertainty in numeric input.
 # This is a rejection diagnostic, not a rigorous global error enclosure.

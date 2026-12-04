@@ -1,6 +1,5 @@
 principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
-  if (!is.numeric(moments) || is.complex(moments) || !is.null(dim(moments)) ||
-    length(moments) < 1L || any(!is.finite(moments))) {
+  if (!finite_numeric_vector(moments)) {
     stop("`moments` must be a non-empty finite numeric vector of m1, ..., mv.",
       call. = FALSE
     )
@@ -89,8 +88,7 @@ principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
     }
   }
   residual <- function(rule) {
-    max(abs(drop(outer(0:v, rule$nodes, function(k, x) x^k) %*%
-      rule$weights) - m))
+    double_moment_residual(rule$nodes, rule$weights, 0:v, m)
   }
   diagnostics <- list(
     residuals = c(lower = residual(lower), upper = residual(upper)),
@@ -182,10 +180,7 @@ checked_rule <- function(nodes, weights, m, tol) {
   nodes <- pmax(0, pmin(1, nodes))
   weights <- pmax(0, weights)
   weights <- weights / sum(weights)
-  residual <- max(abs(drop(outer(
-    0:(length(m) - 1L), nodes,
-    function(k, x) x^k
-  ) %*% weights) - m))
+  residual <- double_moment_residual(nodes, weights, 0:(length(m) - 1L), m)
   if (!is.finite(residual) || residual > tol) numerical_failure()
   keep <- weights > 0
   data.frame(nodes = nodes[keep], weights = weights[keep])

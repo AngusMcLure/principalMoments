@@ -39,8 +39,8 @@ principal_representations <- function(moments, support = c(0, 1), tol = 1e-12,
     # need no numerical-rank decision. Keep these paths before the rank guard.
     unit <- is.numeric(support) && !is.complex(support) && length(support) == 2L &&
       all(is.finite(support)) && all(support == c(0, 1))
-    valid <- is.numeric(moments) && !is.complex(moments) && is.null(dim(moments)) &&
-      length(moments) > 10L && all(is.finite(moments)) && all(moments >= 0 & moments <= 1)
+    valid <- finite_numeric_vector(moments) && length(moments) > 10L &&
+      all(moments >= 0 & moments <= 1)
     if (unit && valid) {
       point <- all(moments == moments[1]^seq_along(moments))
       endpoints <- all(moments == moments[1])

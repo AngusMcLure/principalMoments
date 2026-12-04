@@ -78,9 +78,7 @@ evaluate_representations <- function(representations, fun, ...,
 #' functional_bounds(reps, exp, derivative = "positive")
 functional_bounds <- function(representations, fun, ...,
                               derivative = c("positive", "negative")) {
-  if (identical(representations$diagnostics$status, "numerical_boundary")) {
-    stop("Unresolved boundary membership: cannot claim sharp bounds at input precision.", call. = FALSE)
-  }
+  validate_bound_status(representations)
   if (inherits(representations, "generalised_principal_representations")) {
     stop("Use power_moment_bounds() for selected powers; the ordinary derivative rule does not apply.",
       call. = FALSE
@@ -114,9 +112,7 @@ power_moment_bounds <- function(representations, exponent) {
     !is.finite(exponent) || exponent <= 0) {
     stop("Supply generalised representations and a positive finite exponent.", call. = FALSE)
   }
-  if (identical(representations$diagnostics$status, "numerical_boundary")) {
-    stop("Unresolved boundary membership: cannot claim sharp bounds at input precision.", call. = FALSE)
-  }
+  validate_bound_status(representations)
   values <- evaluate_representations(representations, function(x) x^exponent)
   if (sum(representations$orders > exponent) %% 2L) values <- rev(values)
   stats::setNames(unname(values), c("minimum", "maximum"))
