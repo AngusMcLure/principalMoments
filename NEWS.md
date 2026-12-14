@@ -1,8 +1,7 @@
 # Development version
 
-* Add `check_moment_feasibility()` for consecutive or equally scaled power
-  moments on the unit interval, with separate feasible, infeasible and
-  numerically unresolved outcomes.
+* Add `check_moment_feasibility()` for power moments on the unit interval, with separate feasible, infeasible and
+  numerically unresolved outcomes. Selected orders use sharp next-moment bounds.
 
 # principalMoments 0.3.0
 
