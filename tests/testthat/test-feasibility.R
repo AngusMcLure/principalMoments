@@ -39,3 +39,34 @@ test_that("precise inputs retain meaningful differences lost in doubles", {
   expect_identical(check_moment_feasibility(c("0.5", above))$status, "feasible")
   expect_identical(check_moment_feasibility(Rmpfr::mpfr(c("0.5", below), 256))$status, "infeasible")
 })
+
+test_that("consecutive and scaled powers use the shared screens before the matrix test", {
+  bad <- c(0.5, 0.3, 0.1)
+  for (m in list(bad, as.character(bad), Rmpfr::mpfr(bad, 160L))) {
+    expect_match(check_moment_feasibility(m)$reason, "log-convexity")
+    expect_error(principal_representations(m), "Infeasible.*log-convexity")
+    expect_error(generalised_principal_representations(m, c(5, 10, 15)),
+                 "Infeasible.*log-convexity")
+  }
+  # These moments pass the log-convexity test but fail the Hausdorff test.
+  for (m in list(c(0.5, 0.3, 0.19, 0.18), c("0.5", "0.3", "0.19", "0.18"))) {
+    result <- check_moment_feasibility(m, 5 * (1:4))
+    expect_identical(result$status, "infeasible")
+    expect_match(result$reason, "Hausdorff")
+  }
+})
+
+test_that("rescaling a non-unit support preserves endpoint solutions", {
+  support <- c(0.3, 0.9)
+  for (x in support) {
+    reps <- principal_representations(x^(1:3), support = support)
+    expect_equal(reps$lower$nodes, x, tolerance = 1e-10)
+    expect_equal(reps$upper$nodes, x, tolerance = 1e-10)
+  }
+})
+
+test_that("high-precision Jensen diagnostics include a readable lower bound", {
+  x <- check_moment_feasibility(c("0.19", "0.02"))
+  expect_identical(x$status, "infeasible")
+  expect_match(x$reason, "0.0361", fixed = TRUE)
+})

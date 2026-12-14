@@ -2,11 +2,9 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
                                       max_precision, consecutive = FALSE,
                                       maxit = 100L) {
   numeric_input <- is.numeric(moments) && !is_mp(moments)
-  if ((!numeric_input && !is.character(moments) && !is_mp(moments)) ||
-    is.complex(moments) || !is.null(dim(moments)) || !length(moments)) {
-    stop("Supply a non-empty vector of finite moments.", call. = FALSE)
-  }
   validate_precision_controls(tol, precision, accuracy, max_precision)
+  initial <- feasibility_inputs(moments)
+  screen_for_representation(initial, orders)
   input_bits <- if (is_mp(moments)) min(Rmpfr::getPrec(moments)) else if (numeric_input) 53L else NA_integer_
   supplied_bits <- if (is_mp(moments)) {
     input_bits
@@ -27,12 +25,6 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
   bits <- min(bits, max_precision)
   previous <- NULL
   warm <- if (!consecutive) {
-    initial <- tryCatch(mp_value(moments, 128L), error = function(e) NULL)
-    if (is.null(initial) || any(!is.finite(initial)) ||
-        any(initial < 0 | initial > 1) || any(diff(initial) > 0)) {
-      stop("Infeasible or invalid moments on [0,1].", call. = FALSE)
-    }
-    check_power_log_convexity(initial, orders)
     tryCatch(suppressWarnings(generalised_double(
       mp_num(initial), orders, tol, maxit
     )), error = function(e) NULL)

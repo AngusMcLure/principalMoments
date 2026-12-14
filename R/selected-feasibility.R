@@ -1,22 +1,6 @@
 # Check each prefix extension against its sharp interval. Fitting the full
 # candidate would only establish feasibility when a solver succeeds.
-check_selected_moments <- function(m, orders, relative_orders) {
-  if (m[1L] == m[2L]) {
-    return(feasibility_result("infeasible", "Equal first two moments force every power moment to equal them."))
-  }
-  if (point_moments_at_precision(m[1:2], relative_orders[1:2])) {
-    predicted <- m[1L]^relative_orders
-    separated <- abs(m - predicted) > feasibility_epsilon(m) * m
-    if (any(separated)) {
-      j <- which(separated)[1L]
-      return(feasibility_result("infeasible", paste("Order", orders[j],
-        "is incompatible with the point mass forced by the first two moments.")))
-    }
-    return(feasibility_result("unresolved", "The higher moments are too close to the point-mass boundary."))
-  }
-  first_pair <- check_second_moment(m, m[1L]^relative_orders[2L])
-  if (first_pair$status != "feasible") return(first_pair)
-
+check_selected_moments <- function(m, orders) {
   # power_moment_bounds() returns double endpoints and checks agreement of
   # functional evaluations at successive precisions against this accuracy.
   accuracy <- 1e-10

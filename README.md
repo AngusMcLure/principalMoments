@@ -64,8 +64,17 @@ check_moment_feasibility(c(0.19, 0.02))$status  # "infeasible"
 check_moment_feasibility(c(1/3, 1/4, 1/6), orders = c(2, 3, 5))
 ```
 
+The checker tests range, monotonicity, special boundary cases and
+log-convexity. For two orders, Jensen's inequality and monotonicity give the
+sharp interval. Longer sequences with orders `a, 2a, ...` use Hausdorff matrices.
+For other orders, each next moment must lie within the sharp bounds given
+the preceding moments.
+
 An `"unresolved"` result means the available precision could not distinguish
-membership. Near a numerical endpoint this can occur for a feasible vector.
+membership. This can happen near a boundary or when a prefix solve fails.
+If you need representations, call the constructor directly. It applies the
+same preliminary checks, then verifies the requested rules without solving
+the successive prefix problems.
 
 ## Algorithms and numerical scope
 

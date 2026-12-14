@@ -21,15 +21,21 @@ available numerical precision. Malformed inputs raise an error.
 Check feasibility of power moments on the unit interval
 }
 \details{
-For orders d, 2d, ... the Hausdorff matrix conditions apply
-to the consecutive moments of X^d. A clearly negative direction proves
-infeasibility at working precision. Near-singular matrices can remain
-unresolved. Decimal strings and MPFR values retain their precision.
-For other ordered powers, the first two moments obey Jensen's inequality.
-Each subsequent moment must belong to the sharp interval determined by
-the preceding moments. A failed prefix solve or an endpoint comparison
-within numerical accuracy yields \code{"unresolved"}. The check concerns the
-supplied moments and excludes sampling uncertainty.
+The checker and representation constructors first check the range,
+monotonicity, endpoint and point-mass cases, and log-convexity of the
+moments. For two orders the sharp interval follows from Jensen's
+inequality and monotonicity.
+
+For orders a, 2a, ... the checker tests the two Hausdorff matrices
+for the moments of X^a. For other orders it bounds each successive
+moment using the principal representations of the preceding moments.
+Ambiguous matrix ranks, failed prefix solves and comparisons too close
+to numerical endpoints can give \code{"unresolved"}. This assessment concerns
+the supplied moments and excludes sampling uncertainty.
+
+When representations are needed, call the appropriate constructor directly.
+It checks the constructed rules against all supplied moments and skips
+the recursive feasibility test.
 }
 \examples{
 check_moment_feasibility(c(0.07, 0.02))
