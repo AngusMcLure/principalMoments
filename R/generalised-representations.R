@@ -8,7 +8,9 @@
 #'   `principal_representations`, usable by [evaluate_representations()] and
 #'   [power_moment_bounds()].
 #' @details Support is `[0,1]`. Equally spaced powers reduce to consecutive moments.
-#'   Other systems use MPFR Newton corrections with ordered nodes and positive
+#'   For other systems, a preliminary check rejects clear violations of
+#'   log-convexity of the moment sequence, including the zeroth moment.
+#'   The solver uses MPFR Newton corrections with ordered nodes and positive
 #'   weights. Warm starts are refined against relative moment equations; on
 #'   failure, continuation first deforms a uniform quadrature's exponents and
 #'   then its moments to the requested system. No clipping or missing-moment

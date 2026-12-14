@@ -120,9 +120,17 @@ test_that("generalised input validation and failure are explicit", {
     generalised_principal_representations(c(0.2, 0.3), c(2, 5)),
     "Infeasible"
   )
-  expect_error(generalised_principal_representations(c(0.5, 0.01), c(2, 3),
-    maxit = 2
-  ), "did not converge")
+  expect_error(
+    generalised_principal_representations(c(0.5, 0.01), c(2, 3)),
+    "Infeasible.*log-convexity.*0, 2, 3"
+  )
+  # A feasible input with insufficient iterations must still report nonconvergence.
+  expect_error(
+    generalised_principal_representations(1 / c(3, 4, 6), c(2, 3, 5),
+      maxit = 1L, precision = 128L, max_precision = 128L
+    ),
+    "did not converge"
+  )
   expect_error(generalised_principal_representations(0.5, 2, tol = 0))
   expect_error(power_moment_bounds(NULL, 1))
 })
@@ -185,4 +193,22 @@ test_that("mixed-size example has the independent golden-ratio upper rule", {
     expect_lte(b[1], 1 / (t + 1) + 1e-8)
     expect_gte(b[2], 1 / (t + 1) - 1e-8)
   }
+})
+
+test_that("a later log-convexity violation is caught before continuation", {
+  orders <- c(20, 30, 50)
+  values <- c(0.876, 0.864, 0.818)
+  for (m in list(values, as.character(values), Rmpfr::mpfr(values, 160))) {
+    expect_error(
+      generalised_principal_representations(m, orders, maxit = 1L),
+      "Infeasible.*log-convexity.*20, 30, 50"
+    )
+  }
+  expect_error(
+    generalised_principal_representations(c(0.876, 0.864, 0), orders),
+    "Infeasible.*zero moment"
+  )
+  # This triple lies exactly on the log-convex boundary.
+  expect_silent(check_power_log_convexity(Rmpfr::mpfr(0.5, 128)^orders, orders))
+  expect_silent(check_power_log_convexity(Rmpfr::mpfr("1e-40", 128)^orders, orders))
 })

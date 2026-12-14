@@ -27,9 +27,14 @@ precision_representations <- function(moments, orders, tol, precision, accuracy,
   bits <- min(bits, max_precision)
   previous <- NULL
   warm <- if (!consecutive) {
+    initial <- tryCatch(mp_value(moments, 128L), error = function(e) NULL)
+    if (is.null(initial) || any(!is.finite(initial)) ||
+        any(initial < 0 | initial > 1) || any(diff(initial) > 0)) {
+      stop("Infeasible or invalid moments on [0,1].", call. = FALSE)
+    }
+    check_power_log_convexity(initial, orders)
     tryCatch(suppressWarnings(generalised_double(
-      mp_num(mp_value(moments, 128)),
-      orders, tol, maxit
+      mp_num(initial), orders, tol, maxit
     )), error = function(e) NULL)
   } else {
     NULL
