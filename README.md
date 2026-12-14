@@ -52,6 +52,21 @@ The supplied moments must be those of the variable on that original interval.
 Feasible boundary sequences return the same unique measure twice. Infeasible
 moments are rejected; noisy moment estimates are not silently projected.
 
+## Checking moment feasibility
+
+Use `check_moment_feasibility()` to classify a supplied moment vector on the
+unit interval. Inspect `status` to branch on the result and `reason` for the
+moment condition or numerical difficulty.
+
+```r
+check_moment_feasibility(c(0.07, 0.02))$status  # "feasible"
+check_moment_feasibility(c(0.19, 0.02))$status  # "infeasible"
+check_moment_feasibility(c(1/3, 1/4, 1/6), orders = c(2, 3, 5))
+```
+
+An `"unresolved"` result means the available precision could not distinguish
+membership. Near a numerical endpoint this can occur for a feasible vector.
+
 ## Algorithms and numerical scope
 
 | Number of moments | Lower | Upper |

@@ -2,8 +2,7 @@
 #'
 #' @param moments Vector of raw moments, excluding the zeroth moment (one).
 #'   Supply finite numeric values, decimal strings, or an MPFR vector.
-#' @param orders Positive, strictly increasing power orders. This implementation
-#'   accepts consecutive orders or a common positive multiple of them.
+#' @param orders Positive, strictly increasing power orders. Defaults to consecutive integers.
 #' @return A list with a character `status` and an explanatory `reason`.
 #'   Status is `"feasible"`, `"infeasible"`, or `"unresolved"` at the
 #'   available numerical precision. Malformed inputs raise an error.
@@ -11,17 +10,19 @@
 #'   to the consecutive moments of X^d. A clearly negative direction proves
 #'   infeasibility at working precision. Near-singular matrices can remain
 #'   unresolved. Decimal strings and MPFR values retain their precision.
-#'   The check concerns the supplied moments and excludes sampling uncertainty.
+#'   For other ordered powers, the first two moments obey Jensen's inequality.
+#'   Each subsequent moment must belong to the sharp interval determined by
+#'   the preceding moments. A failed prefix solve or an endpoint comparison
+#'   within numerical accuracy yields `"unresolved"`. The check concerns the
+#'   supplied moments and excludes sampling uncertainty.
 #' @examples
 #' check_moment_feasibility(c(0.07, 0.02))
 #' check_moment_feasibility(c(0.19, 0.02))
+#' check_moment_feasibility(c(1/3, 1/4, 1/6), orders = c(2, 3, 5))
 #' @export
 check_moment_feasibility <- function(moments, orders = seq_along(moments)) {
   if (!valid_power_orders(orders, moments)) {
     stop("Supply strictly increasing positive orders, one per moment.", call. = FALSE)
-  }
-  if (!consecutive_power_orders(orders)) {
-    stop("Supply consecutive orders or a common positive multiple.", call. = FALSE)
   }
   m <- feasibility_inputs(moments)
   if (any(m < 0 | m > 1)) {
@@ -36,13 +37,14 @@ check_moment_feasibility <- function(moments, orders = seq_along(moments)) {
   if (any(m == 0 | m == 1)) {
     return(feasibility_result("infeasible", "A zero or unit moment forces all moments to equal it."))
   }
-  if (point_moments_at_precision(m, seq_along(m))) {
+  powers <- if (is_mp(m)) mp_value(orders, min(Rmpfr::getPrec(m))) else orders
+  relative_orders <- powers / powers[1L]
+  if (point_moments_at_precision(m, relative_orders)) {
     return(feasibility_result("feasible", "A point mass reproduces the moments at input precision."))
   }
-  if (length(m) == 2L) {
-    return(check_second_moment(m, m[1L]^2))
-  }
-  check_hausdorff_moments(m)
+  if (length(m) == 2L) return(check_second_moment(m, m[1L]^relative_orders[2L]))
+  if (all(relative_orders == seq_along(m))) return(check_hausdorff_moments(m))
+  check_selected_moments(m, orders, relative_orders)
 }
 
 feasibility_result <- function(status, reason) {

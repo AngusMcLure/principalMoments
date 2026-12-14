@@ -10,8 +10,7 @@ check_moment_feasibility(moments, orders = seq_along(moments))
 \item{moments}{Vector of raw moments, excluding the zeroth moment (one).
 Supply finite numeric values, decimal strings, or an MPFR vector.}
 
-\item{orders}{Positive, strictly increasing power orders. This implementation
-accepts consecutive orders or a common positive multiple of them.}
+\item{orders}{Positive, strictly increasing power orders. Defaults to consecutive integers.}
 }
 \value{
 A list with a character \code{status} and an explanatory \code{reason}.
@@ -26,9 +25,14 @@ For orders d, 2d, ... the Hausdorff matrix conditions apply
 to the consecutive moments of X^d. A clearly negative direction proves
 infeasibility at working precision. Near-singular matrices can remain
 unresolved. Decimal strings and MPFR values retain their precision.
-The check concerns the supplied moments and excludes sampling uncertainty.
+For other ordered powers, the first two moments obey Jensen's inequality.
+Each subsequent moment must belong to the sharp interval determined by
+the preceding moments. A failed prefix solve or an endpoint comparison
+within numerical accuracy yields \code{"unresolved"}. The check concerns the
+supplied moments and excludes sampling uncertainty.
 }
 \examples{
 check_moment_feasibility(c(0.07, 0.02))
 check_moment_feasibility(c(0.19, 0.02))
+check_moment_feasibility(c(1/3, 1/4, 1/6), orders = c(2, 3, 5))
 }
