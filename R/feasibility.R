@@ -2,47 +2,97 @@
 #'
 #' @param moments Vector of raw moments, excluding the zeroth moment (one).
 #'   Supply finite numeric values, decimal strings, or an MPFR vector.
-#' @param orders Positive, strictly increasing power orders. This implementation
-#'   accepts consecutive orders or a common positive multiple of them.
+#' @param orders Positive, strictly increasing power orders. Defaults to consecutive integers.
 #' @return A list with a character `status` and an explanatory `reason`.
 #'   Status is `"feasible"`, `"infeasible"`, or `"unresolved"` at the
 #'   available numerical precision. Malformed inputs raise an error.
-#' @details For orders d, 2d, ... the Hausdorff matrix conditions apply
-#'   to the consecutive moments of X^d. A clearly negative direction proves
-#'   infeasibility at working precision. Near-singular matrices can remain
-#'   unresolved. Decimal strings and MPFR values retain their precision.
-#'   The check concerns the supplied moments and excludes sampling uncertainty.
+#' @details The checker and representation constructors first check the range,
+#'   monotonicity, endpoint and point-mass cases, and log-convexity of the
+#'   moments. For two orders the sharp interval follows from Jensen's
+#'   inequality and monotonicity.
+#'
+#'   For orders a, 2a, ... the checker tests the two Hausdorff matrices
+#'   for the moments of X^a. For other orders it bounds each successive
+#'   moment using the principal representations of the preceding moments.
+#'   Ambiguous matrix ranks, failed prefix solves and comparisons too close
+#'   to numerical endpoints can give `"unresolved"`. This assessment concerns
+#'   the supplied moments and excludes sampling uncertainty.
+#'
+#'   When representations are needed, call the appropriate constructor directly.
+#'   It checks the constructed rules against all supplied moments and skips
+#'   the recursive feasibility test.
 #' @examples
 #' check_moment_feasibility(c(0.07, 0.02))
 #' check_moment_feasibility(c(0.19, 0.02))
+#' check_moment_feasibility(c(1/3, 1/4, 1/6), orders = c(2, 3, 5))
 #' @export
 check_moment_feasibility <- function(moments, orders = seq_along(moments)) {
   if (!valid_power_orders(orders, moments)) {
     stop("Supply strictly increasing positive orders, one per moment.", call. = FALSE)
   }
-  if (!consecutive_power_orders(orders)) {
-    stop("Supply consecutive orders or a common positive multiple.", call. = FALSE)
-  }
   m <- feasibility_inputs(moments)
+  result <- screen_power_moments(m, orders)
+  if (!is.null(result)) return(result)
+  if (consecutive_power_orders(orders)) return(check_hausdorff_moments(m))
+  check_selected_moments(m, orders)
+}
+
+# A NULL result means the caller needs a matrix test, sharp bounds, or
+# construction of the requested rules. Never solve a prefix in this screen.
+screen_power_moments <- function(m, orders) {
   if (any(m < 0 | m > 1)) {
     return(feasibility_result("infeasible", "A moment lies outside [0,1]."))
+  }
+  differences <- diff(m)
+  if (any(differences > 0)) {
+    return(feasibility_result("infeasible", "Moments increase with power on [0,1]."))
   }
   if (all(m == m[1L])) {
     return(feasibility_result("feasible", "An endpoint mixture reproduces the moments."))
   }
-  if (any(diff(m) > 0)) {
-    return(feasibility_result("infeasible", "Moments increase with power on [0,1]."))
-  }
   if (any(m == 0 | m == 1)) {
-    return(feasibility_result("infeasible", "A zero or unit moment forces all moments to equal it."))
+    return(feasibility_result("infeasible", "A zero moment or a unit moment forces every moment to equal it."))
   }
-  if (point_moments_at_precision(m, seq_along(m))) {
+
+  powers <- if (is_mp(m)) mp_value(orders, min(Rmpfr::getPrec(m))) else orders
+  relative_orders <- powers / powers[1L]
+  if (point_moments_at_precision(m, relative_orders)) {
     return(feasibility_result("feasible", "A point mass reproduces the moments at input precision."))
   }
-  if (length(m) == 2L) {
-    return(check_second_moment(m, m[1L]^2))
+
+  if (any(differences == 0)) {
+    return(feasibility_result("infeasible", "Equal moments at two orders force all moments to be equal."))
   }
-  check_hausdorff_moments(m)
+
+  # For two orders the log-convexity inequality through order zero is
+  # exactly Jensen's lower bound. Compare on the original precision scale.
+  pair <- check_second_moment(m, m[1L]^relative_orders[2L], orders)
+  if (length(m) == 2L || pair$status == "infeasible") return(pair)
+  violation <- check_power_log_convexity(m, orders)
+  if (!is.null(violation)) return(violation)
+
+  # Equality in Jensen's inequality determines all subsequent moments.
+  if (point_moments_at_precision(m[1:2], relative_orders[1:2])) {
+    predicted <- m[1L]^relative_orders
+    separated <- abs(m - predicted) > feasibility_epsilon(m) * m
+    if (any(separated)) {
+      j <- which(separated)[1L]
+      return(feasibility_result("infeasible", paste("Order", orders[j],
+        "is incompatible with the point mass forced by the first two moments.")))
+    }
+    return(feasibility_result("unresolved", "The higher moments are too close to the point-mass boundary."))
+  }
+  if (pair$status == "unresolved" && !consecutive_power_orders(orders)) return(pair)
+  NULL
+}
+
+# Constructors may still recover a rule in numerically ambiguous cases.
+screen_for_representation <- function(m, orders) {
+  result <- screen_power_moments(m, orders)
+  if (identical(result$status, "infeasible")) {
+    stop("Infeasible power moments: ", result$reason, call. = FALSE)
+  }
+  invisible(result)
 }
 
 feasibility_result <- function(status, reason) {
@@ -82,12 +132,14 @@ point_moments_at_precision <- function(m, powers) {
   all(abs(m - predicted) <= 8 * mp_value(2, bits)^(-bits) * m)
 }
 
-check_second_moment <- function(m, lower) {
+check_second_moment <- function(m, lower, orders) {
   gap <- m[2L] - lower
   margin <- feasibility_epsilon(m) * max(m[2L], lower)
   if (gap < -margin) {
-    return(feasibility_result("infeasible", paste(
-      "The second supplied moment is below its Jensen lower bound of", format(lower)
+    bound <- if (is_mp(lower)) Rmpfr::formatMpfr(lower, digits = 12L) else format(lower, digits = 12L)
+    return(feasibility_result("infeasible", sprintf(
+      "Order %s is below its Jensen lower bound of %s (log-convexity at orders 0, %s, %s).",
+      orders[2L], bound, orders[1L], orders[2L]
     )))
   }
   if (gap > margin) {

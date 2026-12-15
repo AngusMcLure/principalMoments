@@ -17,7 +17,11 @@ result construction, display conversion and class assignment while retaining
 the existing backend-specific field layouts and diagnostics.
 `validation.R` centralises shared input predicates, moment residual checks,
 precision comparisons and the boundary-status guard for sharp bounds. The
-backends retain their own feasibility, clipping, rank and acceptance policies.
+backends retain their own clipping, rank and acceptance policies.
+`feasibility.R` supplies the shared preliminary checks and the standalone
+Hausdorff test. For irregular orders, `selected-feasibility.R` checks each
+additional moment against sharp bounds from a shorter sequence. Constructors
+skip this recursion and verify the requested representations directly.
 `principal-rule-math.R` contains the shared support patterns, modified-measure
 quadrature and endpoint-weight recovery formulas, power-order reduction test,
 and simple boundary rule constructors. Gaussian solvers and boundary detection

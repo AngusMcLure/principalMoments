@@ -1,8 +1,9 @@
 # Development version
 
-* Add `check_moment_feasibility()` for consecutive or equally scaled power
-  moments on the unit interval, with separate feasible, infeasible and
-  numerically unresolved outcomes.
+* Add `check_moment_feasibility()` for consecutive and selected powers on
+  the unit interval. It distinguishes feasible, infeasible and unresolved
+  inputs. The checker and constructors share early feasibility checks.
+  Only the standalone checker solves successive prefix problems.
 
 # principalMoments 0.3.0
 

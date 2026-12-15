@@ -15,9 +15,28 @@ principal_double <- function(moments, support = c(0, 1), tol = 1e-12) {
     )
   }
   v <- length(moments)
-  m <- normalise_moments(c(1, moments), support)
+  unit <- all(support == c(0, 1))
+  m <- c(1, moments)
+  if (!unit) m <- normalise_moments(m, support)
   if (any(!is.finite(m))) {
     stop("Moment scaling overflowed; rescale the problem.", call. = FALSE)
+  }
+  # Rescaling other supports can perturb exact endpoint moments. In that
+  # case use the tolerance-aware matrix test directly.
+  screen <- if (unit) screen_for_representation(moments, seq_len(v))
+  # Long, analytically recognised boundaries need no numerical rank decision.
+  if (v > 10L && identical(screen$status, "feasible")) {
+    rule <- if (all(moments == moments[1L])) {
+      data.frame(endpoint_mixture_rule(moments[1L]))
+    } else {
+      data.frame(point_mass_rule(moments[1L]))
+    }
+    rule <- rule[rule$weights > 0, , drop = FALSE]
+    rownames(rule) <- NULL
+    return(new_principal_representations(
+      lower = rule, upper = rule, moments = moments, support = support,
+      order = v, boundary = TRUE, diagnostics = list(residuals = c(lower = 0, upper = 0))
+    ))
   }
   check <- hausdorff_spectrum(m)
   checks <- check$matrices
@@ -147,8 +166,8 @@ gaussian_rule <- function(m, n) {
 }
 
 real_roots <- function(coefficients, tol) {
-  while (length(coefficients) > 1L && abs(tail(coefficients, 1)) < tol) {
-    coefficients <- head(coefficients, -1L)
+  while (length(coefficients) > 1L && abs(utils::tail(coefficients, 1)) < tol) {
+    coefficients <- utils::head(coefficients, -1L)
   }
   if (length(coefficients) == 1L) {
     return(numeric())

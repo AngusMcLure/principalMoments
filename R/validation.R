@@ -62,33 +62,27 @@ validate_bound_status <- function(representations) {
   }
 }
 
-# Holder's inequality makes log E(X^t) convex in t. Screen adjacent
-# triples, including order zero, before starting generalised quadrature.
+# Jensen's inequality already covers the triple starting at zero.
+# Check the remaining adjacent triples for convexity of log E(X^t).
 check_power_log_convexity <- function(m, orders) {
-  if (all(m == 0)) return(invisible(NULL))
-  if (any(m == 0)) {
-    stop("Infeasible power moments: a zero moment forces all positive-order moments to vanish.",
-      call. = FALSE
-    )
-  }
-
   # Take logs before converting to doubles so tiny MPFR moments survive.
-  log_m <- c(0, mp_num(log(m)))
-  powers <- c(0, orders)
-  mid <- seq_along(orders)[-1L]
+  log_m <- mp_num(log(m))
+  mid <- seq.int(2L, length(orders) - 1L)
   left <- mid - 1L
   right <- mid + 1L
-  span <- powers[right] - powers[left]
-  chord <- ((powers[right] - powers[mid]) / span) * log_m[left] +
-    ((powers[mid] - powers[left]) / span) * log_m[right]
+  span <- orders[right] - orders[left]
+  chord <- ((orders[right] - orders[mid]) / span) * log_m[left] +
+    ((orders[mid] - orders[left]) / span) * log_m[right]
   # Allow round-off in the input and chord, including point-mass equality.
   margin <- 64 * .Machine$double.eps * (1 + abs(log_m[mid]) + abs(chord))
   violation <- which(log_m[mid] > chord + margin)
   if (length(violation)) {
     i <- mid[violation[1L]]
-    triple <- powers[(i - 1L):(i + 1L)]
-    stop(sprintf("Infeasible power moments: log-convexity fails at orders %s.",
-      paste(triple, collapse = ", ")), call. = FALSE)
+    triple <- orders[(i - 1L):(i + 1L)]
+    return(feasibility_result("infeasible", sprintf(
+      "Order %s violates log-convexity at orders %s.",
+      triple[3L], paste(triple, collapse = ", ")
+    )))
   }
   invisible(NULL)
 }

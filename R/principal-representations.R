@@ -14,7 +14,10 @@
 #' @return A `principal_representations` object with lower/upper node-weight data
 #'   frames, metadata and diagnostics. MPFR output is retained in
 #'   `high_precision` for evaluation; data frames are rounded display values.
-#' @details Small raw eigenvalues do not establish exact boundary membership.
+#' @details On `[0,1]`, the constructor uses the preliminary checks shared with
+#'   [check_moment_feasibility()]. Other supports are rescaled before the
+#'   tolerance-aware Hausdorff matrix test.
+#'   Small raw eigenvalues do not establish exact boundary membership.
 #'   Ambiguous long double-input sequences fail explicitly. The MPFR backend
 #'   constructs orthogonal-polynomial recurrences and refines Gaussian nodes
 #'   and Christoffel weights at increasing precision. Returned numerical results
@@ -35,32 +38,6 @@ principal_representations <- function(moments, support = c(0, 1), tol = 1e-12,
   validate_precision_controls(tol, precision, accuracy, max_precision)
   precise <- is.character(moments) || is_mp(moments) || !is.null(precision)
   if (!precise) {
-    # Long exact endpoint mixtures and explicitly generated point sequences
-    # need no numerical-rank decision. Keep these paths before the rank guard.
-    unit <- is.numeric(support) && !is.complex(support) && length(support) == 2L &&
-      all(is.finite(support)) && all(support == c(0, 1))
-    valid <- finite_numeric_vector(moments) && length(moments) > 10L &&
-      all(moments >= 0 & moments <= 1)
-    if (unit && valid) {
-      point <- all(moments == moments[1]^seq_along(moments))
-      endpoints <- all(moments == moments[1])
-      if (point || endpoints) {
-        rule <- if (point) {
-          data.frame(point_mass_rule(moments[1]))
-        } else {
-          data.frame(endpoint_mixture_rule(moments[1]))
-        }
-        rule <- rule[rule$weights > 0, , drop = FALSE]
-        rownames(rule) <- NULL
-        return(new_principal_representations(
-          lower = rule, upper = rule, moments = moments, support = support,
-          order = length(moments), boundary = TRUE, diagnostics = list(
-            status = "boundary_at_input_precision", residuals = c(lower = 0, upper = 0),
-            input_precision = 53L, working_precision = 53L
-          )
-        ))
-      }
-    }
     result <- principal_double(moments, support, tol)
     simple <- all(moments == moments[1]) ||
       all(abs(moments - moments[1]^seq_along(moments)) <=
